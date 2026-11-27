@@ -1,7 +1,9 @@
-# EduPlus — ma'lumotlar bazasi (1-bosqich)
+# EduPlus — backend
 
-SQLAlchemy 2 modellari, birinchi Alembic migratsiyasi va bazadagi himoya qoidalari.
-Bot, API va Mini App hali yo'q — ular shu poydevor ustiga quriladi.
+- **1-bosqich:** SQLAlchemy 2 modellari, Alembic migratsiyasi, bazadagi himoya qoidalari.
+- **2-bosqich:** FastAPI, Telegram `initData` tekshiruvi, rollar, sinf kodi orqali qo'shilish.
+
+Bot va Mini App hali ulanmagan — ular shu API'dan foydalanadi.
 
 ## Ishga tushirish
 
@@ -10,6 +12,7 @@ python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\act
 pip install -r requirements.txt
 cp .env.example .env        # DATABASE_URL ni o'zingizning PostgreSQL'ga moslang
 alembic upgrade head        # jadvallar + triggerlar yaratiladi
+uvicorn app.main:app --reload   # http://localhost:8000/docs
 ```
 
 Testlar (alohida, bo'sh baza kerak — har safar tozalab qayta yaratadi):
@@ -18,6 +21,45 @@ Testlar (alohida, bo'sh baza kerak — har safar tozalab qayta yaratadi):
 createdb eduplus_test
 TEST_DATABASE_URL=postgresql+psycopg://USER:PAROL@localhost:5432/eduplus_test pytest -q
 ```
+
+## API (2-bosqich)
+
+Har bir so'rov Mini App'dan `Authorization: tma <initData>` sarlavhasi bilan keladi.
+Server imzoni bot tokeni bilan tekshiradi (`app/auth/telegram_init_data.py`), 24 soatdan eski initData rad etiladi.
+Mijoz yuborgan "men o'qituvchiman" kabi da'volarga ishonilmaydi — rol faqat bazadan olinadi.
+
+**Rollar**
+
+| Rol | Qayerdan keladi | Nima qila oladi |
+|---|---|---|
+| `super_admin` | `.env` dagi `SUPERADMIN_TELEGRAM_IDS` | Maktab yaratish, maktab adminini qo'shish |
+| `school_admin` | `school_members`, maktab doirasida | O'qituvchi qo'shish/o'chirish, sinf yaratish, o'qituvchini sinfga biriktirish |
+| `teacher` | `school_members` + `teacher_classes` | Faqat o'z sinflari: ro'yxat, kod, so'rovlarni tasdiqlash |
+| `student` | Saqlanadigan rol emas: `student_accounts` | O'ziga bog'langan o'quvchi profillari nomidan ishlaydi |
+
+Begona sinfga murojaat 403 emas, 404 qaytaradi — sinf mavjudligi ham oshkor qilinmaydi.
+
+**Endpointlar** (to'liq ro'yxat: `/docs`)
+
+| | |
+|---|---|
+| `GET /api/me` | Kimman, rollarim, bog'langan o'quvchilar |
+| `POST/GET /api/schools` | Maktab yaratish (super_admin) / ro'yxat |
+| `POST/GET /api/schools/{id}/members`, `POST /api/members/{id}/revoke` | Xodimlar |
+| `POST/GET /api/schools/{id}/classes` | Sinflar (o'qituvchi faqat o'zinikini ko'radi) |
+| `POST/DELETE /api/classes/{id}/teachers` | O'qituvchini biriktirish |
+| `POST /api/classes/{id}/join-code/rotate`, `.../disable` | Kodni yangilash / o'chirish |
+| `POST/GET /api/classes/{id}/students` | Ro'yxat (60 tagacha birdan, takroriy ism o'tkazib yuboriladi) |
+| `GET /api/classes/{id}/enrollment-requests` | Kutilayotgan so'rovlar, so'rovchining Telegram ismi bilan |
+| `POST /api/enrollment-requests/{id}/approve`, `.../reject` | Tasdiqlash / rad etish |
+| `POST /api/join/lookup` | Kod → sinf va ro'yxat |
+| `POST/GET /api/join/requests`, `.../{id}/cancel` | "Men shu o'quvchiman" so'rovi |
+
+**Xodim qanday qo'shiladi:** xodim Mini App'ni ochadi, o'z Telegram ID'sini ko'radi (`/api/me`),
+uni adminga yuboradi, admin `POST /api/schools/{id}/members` bilan qo'shadi.
+
+**Cheklovlar:** sinf kodini tekshirish — 10 daqiqada 10 marta (bir akkauntga);
+bitta akkauntdan bir vaqtda 5 tagacha kutilayotgan so'rov.
 
 ## Jadvallar
 
@@ -64,6 +106,9 @@ SELECT eduplus_expire_overdue_attempts();                 -- fon vazifasi, har d
 Ikkalasi ham ikki marta chaqirilsa xavfsiz. Kech topshirilgan urinish avtomatik `expired` bo'ladi.
 
 ## Ataylab qoldirilganlar (keyingi bosqichlar)
+
+- Cheklagich xotirada ishlaydi: bitta server jarayoni uchun. Bir nechta worker bo'lsa — Redis/PostgreSQL'ga o'tkazish kerak.
+- Xodimni taklif havolasi orqali qo'shish (hozir Telegram ID bilan).
 
 - Testni faqat bitta sinfga berish mumkin (alohida o'quvchilarga emas).
 - Savol va variantlar tartibini aralashtirish — sozlama bor, lekin har bir urinish uchun tartib hali saqlanmaydi.

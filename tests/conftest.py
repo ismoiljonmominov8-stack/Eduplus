@@ -106,3 +106,67 @@ def publish(db, test: Test, *, ends_in_minutes: int = 60) -> None:
 
 def sql(db, query: str, **params):
     return db.execute(text(query), params)
+
+
+# ---------- API testlari uchun ----------
+
+TEST_BOT_TOKEN = "123456:TEST-TOKEN-faqat-testlar-uchun"
+SUPERADMIN_TG = 9000
+
+
+def _truncate(engine) -> None:
+    from app.db.base import Base
+
+    names = ", ".join(t.name for t in Base.metadata.sorted_tables)
+    with engine.begin() as conn:
+        conn.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
+
+
+def tma(telegram_id: int, first_name: str = "Test", username: str | None = None,
+        auth_date: int | None = None, token: str = TEST_BOT_TOKEN) -> dict[str, str]:
+    """To'g'ri imzolangan Mini App sarlavhasi."""
+    import json
+    import time
+
+    from app.auth.telegram_init_data import sign_init_data
+
+    user = {"id": telegram_id, "first_name": first_name, "language_code": "uz"}
+    if username:
+        user["username"] = username
+    fields = {
+        "query_id": "AAH-test",
+        "user": json.dumps(user, separators=(",", ":")),
+        "auth_date": str(auth_date if auth_date is not None else int(time.time())),
+    }
+    return {"Authorization": "tma " + sign_init_data(fields, token)}
+
+
+@pytest.fixture()
+async def api(engine):
+    from httpx import ASGITransport, AsyncClient
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    from app.config import settings
+    from app.db.session import get_session
+    from app.main import create_app
+    from app.services.rate_limit import join_lookup_limiter
+
+    _truncate(engine)
+    settings.bot_token = TEST_BOT_TOKEN
+    settings.superadmin_telegram_ids = str(SUPERADMIN_TG)
+    join_lookup_limiter.reset()
+
+    aengine = create_async_engine(SYNC_URL.replace("+psycopg", "+asyncpg"), poolclass=NullPool)
+    maker = async_sessionmaker(aengine, expire_on_commit=False)
+
+    async def _session():
+        async with maker() as s:
+            yield s
+
+    app = create_app()
+    app.dependency_overrides[get_session] = _session
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        yield client
+    await aengine.dispose()
+    _truncate(engine)
