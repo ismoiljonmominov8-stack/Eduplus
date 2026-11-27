@@ -131,7 +131,8 @@ class JoinCodeIn(BaseModel):
 
 class JoinRosterItem(BaseModel):
     id: int
-    full_name: str
+    # Qisman yashirilgan ("Ali V."). To'liq ism faqat shu akkauntga bog'langan o'quvchida.
+    display_name: str
     linked_to_me: bool
     pending_from_me: bool
 

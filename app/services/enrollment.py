@@ -16,7 +16,7 @@ from app.db.join_codes import normalize_join_code
 from app.db.models import (
     ClassStudent, EnrollmentRequest, School, SchoolClass, Student, StudentAccount, User,
 )
-from app.services.rate_limit import join_lookup_limiter
+from app.services.rate_limit import join_code_failures
 
 MAX_PENDING_PER_ACCOUNT = 5
 
@@ -26,9 +26,9 @@ def _now() -> datetime:
 
 
 async def find_class_by_code(session: AsyncSession, user: User, raw_code: str) -> SchoolClass:
-    if not join_lookup_limiter.hit(user.id):
+    if join_code_failures.is_blocked(user.id):
         raise AppError(429, "too_many_attempts",
-                       "Juda ko'p urinish. 10 daqiqadan keyin qayta urinib ko'ring.")
+                       "Juda ko'p noto'g'ri urinish. 10 daqiqadan keyin qayta urinib ko'ring.")
     code = normalize_join_code(raw_code)
     cls = await session.scalar(
         select(SchoolClass)
@@ -38,6 +38,7 @@ async def find_class_by_code(session: AsyncSession, user: User, raw_code: str) -
                School.is_active.is_(True))
     )
     if cls is None:
+        join_code_failures.record(user.id)
         raise AppError(404, "invalid_join_code", "Sinf kodi noto'g'ri yoki eskirgan. O'qituvchidan so'rang.")
     return cls
 

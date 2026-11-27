@@ -8,12 +8,10 @@ Rollar qayerdan keladi:
                   bog'langan bo'lsa, shu profil nomidan ishlay oladi
 """
 import logging
-from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import Depends, Header
 from sqlalchemy import exists, select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import AppError, forbidden, not_found, unauthorized
@@ -22,6 +20,7 @@ from app.config import settings
 from app.db.enums import MemberRole, MemberStatus
 from app.db.models import SchoolClass, SchoolMember, StudentAccount, TeacherClass, User
 from app.db.session import get_session
+from app.services.users import upsert_telegram_user
 
 log = logging.getLogger("eduplus.auth")
 
@@ -46,24 +45,14 @@ async def current_user(
         raise unauthorized() from exc
 
     tg = data.user
-    values = dict(
+    return await upsert_telegram_user(
+        session,
         telegram_id=tg.id,
         first_name=tg.first_name,
         last_name=tg.last_name,
         username=tg.username,
         language_code=tg.language_code,
-        is_superadmin=tg.id in settings.superadmin_ids,
-        last_seen_at=datetime.now(timezone.utc),
     )
-    stmt = (
-        insert(User)
-        .values(**values)
-        .on_conflict_do_update(index_elements=[User.telegram_id], set_=values)
-        .returning(User.id)
-    )
-    user_id = (await session.execute(stmt)).scalar_one()
-    await session.commit()
-    return await session.get(User, user_id, populate_existing=True)
 
 
 CurrentUser = Annotated[User, Depends(current_user)]

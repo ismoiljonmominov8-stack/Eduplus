@@ -2,8 +2,9 @@
 
 - **1-bosqich:** SQLAlchemy 2 modellari, Alembic migratsiyasi, bazadagi himoya qoidalari.
 - **2-bosqich:** FastAPI, Telegram `initData` tekshiruvi, rollar, sinf kodi orqali qo'shilish.
+- **3-bosqich:** Telegram bot — `/start`, sinf kodi, profil tanlash, o'qituvchi tasdig'i.
 
-Bot va Mini App hali ulanmagan — ular shu API'dan foydalanadi.
+Mini App hali ulanmagan — u shu API'dan foydalanadi.
 
 ## Ishga tushirish
 
@@ -13,6 +14,7 @@ pip install -r requirements.txt
 cp .env.example .env        # DATABASE_URL ni o'zingizning PostgreSQL'ga moslang
 alembic upgrade head        # jadvallar + triggerlar yaratiladi
 uvicorn app.main:app --reload   # http://localhost:8000/docs
+python -m app.bot               # bot (long polling), alohida terminalda
 ```
 
 Testlar (alohida, bo'sh baza kerak — har safar tozalab qayta yaratadi):
@@ -60,6 +62,29 @@ uni adminga yuboradi, admin `POST /api/schools/{id}/members` bilan qo'shadi.
 
 **Cheklovlar:** sinf kodini tekshirish — 10 daqiqada 10 marta (bir akkauntga);
 bitta akkauntdan bir vaqtda 5 tagacha kutilayotgan so'rov.
+
+## Telegram bot (3-bosqich)
+
+Bot API bilan bir xil servislardan (`app/services/`) foydalanadi: qoidalar ikki joyda takrorlanmaydi.
+
+**O'quvchi / ota-ona oqimi**
+1. `/start` → "Sinfga qo'shilish" → sinf kodini yuboradi (yoki o'qituvchi bergan havola: `t.me/<bot>?start=K7Q2XM`).
+2. Ro'yxat chiqadi, ismlar qisman yashirilgan: "Ali V.". O'zini tanlaydi.
+3. O'qituvchiga xabar boradi: to'liq ism, so'rovchining Telegram ismi/@username, "Tasdiqlash / Rad etish".
+4. Tasdiqlangach, so'rovchiga xabar keladi va `/start` da ulangan profillar ro'yxati ko'rinadi.
+
+Bir akkauntga bir nechta farzand ulanadi — har biri uchun alohida so'rov.
+
+**O'qituvchi botni hali ochmagan bo'lsa:** Telegram unga xabar yuborishga ruxsat bermaydi (403).
+So'rov bazada saqlanadi, so'rovchiga bu tushuntiriladi. O'qituvchi `/start` bosganda
+"Kutilayotgan so'rovlar (N)" tugmasini ko'radi.
+
+**Xavfsizlik**
+- Tasdiqlash tugmasi har safar serverda qayta tekshiriladi: shu sinf o'qituvchisi yoki shu maktab admini.
+  Boshqa maktab xodimi yoki so'rovchining o'zi callback'ni qo'lda yuborsa ham o'ta olmaydi.
+- Kodni bilgan odam to'liq familiyalarni ko'rmaydi; so'rovchi tasdiqlanmaguncha ham ko'rmaydi.
+- Noto'g'ri kod: 10 daqiqada 10 ta xatodan keyin vaqtincha blok (faqat xatolar sanaladi).
+- Foydalanuvchi kiritgan barcha matnlar HTML-escape qilinadi.
 
 ## Jadvallar
 
@@ -109,6 +134,8 @@ Ikkalasi ham ikki marta chaqirilsa xavfsiz. Kech topshirilgan urinish avtomatik 
 
 - Cheklagich xotirada ishlaydi: bitta server jarayoni uchun. Bir nechta worker bo'lsa — Redis/PostgreSQL'ga o'tkazish kerak.
 - Xodimni taklif havolasi orqali qo'shish (hozir Telegram ID bilan).
+- Bot uchun FSM yo'q: botda yagona matnli kiritish — sinf kodi, shuning uchun server qayta ishga tushsa ham oqim buzilmaydi.
+- Ikki o'quvchining ism-familiyasi to'liq bir xil bo'lsa, ro'yxatda ular farqlanmaydi — o'qituvchi tasdiqlashda farqlaydi.
 
 - Testni faqat bitta sinfga berish mumkin (alohida o'quvchilarga emas).
 - Savol va variantlar tartibini aralashtirish — sozlama bor, lekin har bir urinish uchun tartib hali saqlanmaydi.

@@ -150,12 +150,12 @@ async def api(engine):
     from app.config import settings
     from app.db.session import get_session
     from app.main import create_app
-    from app.services.rate_limit import join_lookup_limiter
+    from app.services.rate_limit import join_code_failures
 
     _truncate(engine)
     settings.bot_token = TEST_BOT_TOKEN
     settings.superadmin_telegram_ids = str(SUPERADMIN_TG)
-    join_lookup_limiter.reset()
+    join_code_failures.reset()
 
     aengine = create_async_engine(SYNC_URL.replace("+psycopg", "+asyncpg"), poolclass=NullPool)
     maker = async_sessionmaker(aengine, expire_on_commit=False)

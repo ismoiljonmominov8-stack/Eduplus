@@ -178,6 +178,8 @@ async def test_full_join_flow_parent_with_two_children(api):
     r = await api.post("/api/join/lookup", json={"code": messy}, headers=tma(PARENT_TG))
     assert r.status_code == 200, r.text
     assert r.json()["class_name"] == "7-A" and len(r.json()["students"]) == 3
+    # Kodni bilgan odam to'liq familiyani ko'rmaydi
+    assert sorted(s["display_name"] for s in r.json()["students"]) == ["Ali V.", "Vali A.", "Zarina T."]
 
     for sid in (ali, vali):
         r = await api.post("/api/join/requests", json={"code": code, "student_id": sid},
